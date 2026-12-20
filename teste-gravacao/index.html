@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Teste de gravação</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; color: #eee;
+    font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { display: flex; flex-direction: column; }
+
+  #palco { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #111; }
+  #palco video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  #previa.espelhar { transform: scaleX(-1); }
+  #roteiro { position: absolute; left: 0; right: 0; top: 0; height: 45%; padding: 16px 20px;
+    background: rgba(0,0,0,.45); font-size: 26px; line-height: 1.35; font-weight: 600;
+    overflow: hidden; pointer-events: none; }
+  #roteiro[hidden] { display: none; }
+  #info { position: absolute; left: 8px; bottom: 8px; right: 8px; font: 12px/1.35 ui-monospace, monospace;
+    background: rgba(0,0,0,.6); padding: 6px 8px; border-radius: 6px; white-space: pre-wrap; }
+  #rec { position: absolute; top: 10px; right: 12px; background: #d22; color: #fff; font-weight: 700;
+    padding: 3px 10px; border-radius: 12px; font-variant-numeric: tabular-nums; }
+  #rec[hidden] { display: none; }
+
+  #painel { padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: #161616;
+    display: grid; gap: 8px; }
+  .linha { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  label { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+  select, button { font: inherit; color: #eee; background: #2a2a2a; border: 1px solid #444;
+    border-radius: 8px; padding: 8px 10px; }
+  button { cursor: pointer; }
+  button:disabled { opacity: .4; }
+  #btnGravar { flex: 1; background: #b71c1c; border-color: #e53935; font-weight: 700; font-size: 17px; }
+  #btnGravar.gravando { background: #444; border-color: #777; }
+  #resultado[hidden] { display: none; }
+  #resultado { display: grid; gap: 8px; }
+  #resultado video { width: 100%; max-height: 40vh; background: #000; border-radius: 8px; }
+  #erro { color: #ff8a80; }
+</style>
+</head>
+<body>
+
+<div id="palco">
+  <video id="previa" autoplay muted playsinline class="espelhar"></video>
+  <div id="roteiro">Este é um texto de exemplo do teleprompter. Leia em voz alta enquanto grava para
+    simular o uso real: o texto fica na parte de cima, perto da câmera frontal, para o olhar
+    parecer voltado para a lente.</div>
+  <div id="rec" hidden>● 00:00</div>
+  <div id="info">Iniciando câmera…</div>
+</div>
+
+<div id="painel">
+  <div class="linha">
+    <label>Câmera
+      <select id="optCamera">
+        <option value="user">Frontal</option>
+        <option value="environment">Traseira</option>
+      </select>
+    </label>
+    <label>Resolução
+      <select id="optRes">
+        <option value="720">720p</option>
+        <option value="1080" selected>1080p</option>
+        <option value="2160">4K (se suportar)</option>
+      </select>
+    </label>
+    <label>FPS
+      <select id="optFps">
+        <option value="30" selected>30</option>
+        <option value="60">60</option>
+      </select>
+    </label>
+  </div>
+  <div class="linha">
+    <label>Bitrate
+      <select id="optBitrate">
+        <option value="5">5 Mbps</option>
+        <option value="8">8 Mbps</option>
+        <option value="12" selected>12 Mbps</option>
+        <option value="16">16 Mbps</option>
+        <option value="25">25 Mbps</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="optProcessamento"> Tratamento de áudio do navegador</label>
+    <label><input type="checkbox" id="optRoteiro" checked> Texto por cima</label>
+  </div>
+  <div class="linha">
+    <button id="btnGravar" disabled>Gravar</button>
+  </div>
+  <div id="erro"></div>
+
+  <div id="resultado" hidden>
+    <video id="playback" controls playsinline></video>
+    <div id="resumo"></div>
+    <div class="linha">
+      <button id="btnCompartilhar">Salvar / Compartilhar</button>
+      <button id="btnBaixar">Baixar arquivo</button>
+      <button id="btnDescartar">Descartar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+const $ = (id) => document.getElementById(id);
+const previa = $('previa'), info = $('info'), erro = $('erro'), rec = $('rec');
+const btnGravar = $('btnGravar');
+const opts = ['optCamera', 'optRes', 'optFps', 'optProcessamento'].map($);
+
+let stream = null, gravador = null, pedacos = [], arquivo = null, urlArquivo = null;
+let inicio = 0, timer = null, wakeLock = null, tipoEscolhido = '';
+
+const TIPOS = [
+  'video/mp4;codecs=avc1.640028,mp4a.40.2',
+  'video/mp4;codecs=avc1,mp4a',
+  'video/mp4',
+  'video/webm;codecs=h264,opus',
+  'video/webm;codecs=vp9,opus',
+  'video/webm;codecs=vp8,opus',
+  'video/webm',
+];
+
+function escolherTipo() {
+  if (!window.MediaRecorder) return null;
+  return TIPOS.find((t) => MediaRecorder.isTypeSupported(t)) || '';
+}
+
+function mostrarErro(msg) { erro.textContent = msg || ''; }
+
+async function iniciarCamera() {
+  mostrarErro('');
+  if (stream) stream.getTracks().forEach((t) => t.stop());
+  stream = null;
+  btnGravar.disabled = true;
+
+  if (!navigator.mediaDevices?.getUserMedia) {
+    mostrarErro('Este navegador não dá acesso à câmera. Abra pelo Chrome e por HTTPS.');
+    return;
+  }
+
+  const alt = Number($('optRes').value);
+  const larg = Math.round(alt * 16 / 9);
+  const proc = $('optProcessamento').checked;
+  const facing = $('optCamera').value;
+
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode: facing,
+        width: { ideal: larg },
+        height: { ideal: alt },
+        frameRate: { ideal: Number($('optFps').value) },
+      },
+      audio: {
+        echoCancellation: proc,
+        noiseSuppression: proc,
+        autoGainControl: proc,
+        sampleRate: { ideal: 48000 },
+        channelCount: { ideal: 2 },
+      },
+    });
+  } catch (e) {
+    mostrarErro('Não foi possível abrir câmera/microfone: ' + e.name + ' – ' + e.message);
+    info.textContent = '';
+    return;
+  }
+
+  previa.srcObject = stream;
+  previa.classList.toggle('espelhar', facing === 'user');
+  tipoEscolhido = escolherTipo();
+  if (tipoEscolhido === null) {
+    mostrarErro('Este navegador não suporta gravação (MediaRecorder).');
+    return;
+  }
+  btnGravar.disabled = false;
+  atualizarInfo();
+}
+
+function atualizarInfo() {
+  if (!stream) return;
+  const v = stream.getVideoTracks()[0]?.getSettings() || {};
+  const a = stream.getAudioTracks()[0]?.getSettings() || {};
+  info.textContent =
+    `Vídeo real: ${v.width}×${v.height} @ ${Math.round(v.frameRate || 0)} fps\n` +
+    `Áudio: ${a.sampleRate || '?'} Hz, ${a.channelCount || '?'} canal(is), tratamento ${a.echoCancellation ? 'ligado' : 'desligado'}\n` +
+    `Formato: ${tipoEscolhido || '(padrão do navegador)'}`;
+}
+
+function formatarTempo(ms) {
+  const s = Math.floor(ms / 1000);
+  return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+}
+
+function formatarTamanho(bytes) {
+  return bytes > 1e9 ? (bytes / 1e9).toFixed(2) + ' GB' : (bytes / 1e6).toFixed(1) + ' MB';
+}
+
+async function pedirTelaLigada() {
+  try { wakeLock = await navigator.wakeLock?.request('screen'); } catch { wakeLock = null; }
+}
+
+function iniciarGravacao() {
+  descartar();
+  pedacos = [];
+  const bps = Number($('optBitrate').value) * 1e6;
+  const config = { videoBitsPerSecond: bps, audioBitsPerSecond: 192000 };
+  if (tipoEscolhido) config.mimeType = tipoEscolhido;
+
+  try {
+    gravador = new MediaRecorder(stream, config);
+  } catch (e) {
+    mostrarErro('Falha ao iniciar a gravação: ' + e.message);
+    return;
+  }
+
+  gravador.ondataavailable = (ev) => { if (ev.data.size) pedacos.push(ev.data); };
+  gravador.onstop = finalizar;
+  gravador.onerror = (ev) => mostrarErro('Erro na gravação: ' + (ev.error?.message || ev.error));
+  gravador.start(1000);
+
+  inicio = Date.now();
+  rec.hidden = false;
+  timer = setInterval(() => {
+    const tam = pedacos.reduce((s, b) => s + b.size, 0);
+    rec.textContent = '● ' + formatarTempo(Date.now() - inicio) + ' · ' + formatarTamanho(tam);
+  }, 500);
+
+  btnGravar.textContent = 'Parar';
+  btnGravar.classList.add('gravando');
+  opts.forEach((o) => (o.disabled = true));
+  $('optBitrate').disabled = true;
+  pedirTelaLigada();
+}
+
+function pararGravacao() {
+  if (gravador && gravador.state !== 'inactive') gravador.stop();
+}
+
+function finalizar() {
+  clearInterval(timer);
+  rec.hidden = true;
+  const duracao = Date.now() - inicio;
+  btnGravar.textContent = 'Gravar';
+  btnGravar.classList.remove('gravando');
+  opts.forEach((o) => (o.disabled = false));
+  $('optBitrate').disabled = false;
+  wakeLock?.release().catch(() => {});
+  wakeLock = null;
+
+  const tipo = gravador.mimeType || pedacos[0]?.type || 'video/webm';
+  const ext = tipo.includes('mp4') ? 'mp4' : 'webm';
+  const blob = new Blob(pedacos, { type: tipo.split(';')[0] });
+  pedacos = [];
+
+  const v = stream.getVideoTracks()[0]?.getSettings() || {};
+  const agora = new Date();
+  const carimbo = agora.toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-');
+  const nome = `teste-${carimbo}-${v.height || ''}p-${$('optBitrate').value}M.${ext}`;
+  arquivo = new File([blob], nome, { type: blob.type });
+  urlArquivo = URL.createObjectURL(arquivo);
+
+  const mbpsReal = (arquivo.size * 8 / (duracao / 1000) / 1e6).toFixed(1);
+  $('playback').src = urlArquivo;
+  $('resumo').textContent =
+    `${nome}\nDuração ${formatarTempo(duracao)} · ${formatarTamanho(arquivo.size)} · ~${mbpsReal} Mbps reais · ${tipo}`;
+  $('resumo').style.whiteSpace = 'pre-wrap';
+  $('btnCompartilhar').disabled = !(navigator.canShare && navigator.canShare({ files: [arquivo] }));
+  $('resultado').hidden = false;
+}
+
+function descartar() {
+  if (urlArquivo) URL.revokeObjectURL(urlArquivo);
+  urlArquivo = null;
+  arquivo = null;
+  $('playback').removeAttribute('src');
+  $('resultado').hidden = true;
+}
+
+btnGravar.addEventListener('click', () => {
+  if (gravador && gravador.state === 'recording') pararGravacao();
+  else iniciarGravacao();
+});
+
+opts.forEach((o) => o.addEventListener('change', iniciarCamera));
+$('optRoteiro').addEventListener('change', (e) => ($('roteiro').hidden = !e.target.checked));
+
+$('btnCompartilhar').addEventListener('click', async () => {
+  if (!arquivo) return;
+  try {
+    await navigator.share({ files: [arquivo], title: arquivo.name });
+  } catch (e) {
+    if (e.name !== 'AbortError') mostrarErro('Não foi possível compartilhar: ' + e.message);
+  }
+});
+
+$('btnBaixar').addEventListener('click', () => {
+  if (!arquivo) return;
+  const a = document.createElement('a');
+  a.href = urlArquivo;
+  a.download = arquivo.name;
+  a.click();
+});
+
+$('btnDescartar').addEventListener('click', descartar);
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && gravador?.state === 'recording') pedirTelaLigada();
+});
+
+iniciarCamera();
+</script>
+</body>
+</html>
