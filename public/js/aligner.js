@@ -44,6 +44,29 @@ export function porExtenso(n) {
   return [...cab, ...liga, ...ate999(resto)];
 }
 
+const NUMEROS_FALADOS = ('zero um uma dois duas três quatro cinco seis sete oito nove dez onze doze treze ' +
+  'quatorze catorze quinze dezesseis dezessete dezoito dezenove vinte trinta quarenta cinquenta sessenta ' +
+  'setenta oitenta noventa cem cento duzentos duzentas trezentos quatrocentos quinhentos seiscentos ' +
+  'setecentos oitocentos novecentos mil e').split(' ');
+
+// Palavras do roteiro como o modelo de voz as escreve (minúsculas, com acento),
+// para restringir o vocabulário do reconhecedor.
+export function vocabulario(tokens) {
+  const v = new Set();
+  let temNumero = false;
+  for (const t of tokens) {
+    const limpo = t.toLowerCase().replace(/[^\p{L}\p{N}-]+/gu, ' ').trim();
+    for (const p of limpo.split(/\s+/)) {
+      if (!p) continue;
+      if (/\d/.test(p)) { temNumero = true; continue; }
+      v.add(p);
+      if (p.includes('-')) p.split('-').filter(Boolean).forEach((x) => v.add(x));
+    }
+  }
+  if (temNumero) NUMEROS_FALADOS.forEach((n) => v.add(n));
+  return [...v];
+}
+
 // Converte um token de exibição em chaves de comparação.
 function chavesDoToken(token) {
   const out = [];

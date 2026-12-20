@@ -103,7 +103,7 @@ export class Rolagem {
         this.offset = this.alvo;
         this._aplicar();
       } else if (Math.abs(this.alvo - this.offset) > 0.5) {
-        this.offset += (this.alvo - this.offset) * Math.min(1, dt * 5);
+        this.offset += (this.alvo - this.offset) * Math.min(1, dt * 9);
         this._aplicar();
       }
     }

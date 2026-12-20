@@ -1,4 +1,4 @@
-import { Alinhador } from './aligner.js';
+import { Alinhador, vocabulario } from './aligner.js';
 import { Rolagem } from './scroller.js';
 import { Reconhecedor } from './recognizer.js';
 import { Gravador, suportaGravacao } from './recorder.js';
@@ -41,6 +41,7 @@ let wakeLock = null;
 let timerRec = null, timerAuto = null;
 let resultado = null;
 let roteiroAlterado = false;
+let tokens = [];
 
 // ---------- utilidades ----------
 let timerAviso = null;
@@ -69,7 +70,7 @@ async function manterTelaLigada(ligar) {
 
 // ---------- roteiro ----------
 function carregarRoteiro(posToken = 0) {
-  const tokens = rolagem.renderizar(roteiro);
+  tokens = rolagem.renderizar(roteiro);
   alinhador.carregar(tokens);
   alinhador.irParaToken(posToken);
   requestAnimationFrame(() => rolagem.destacar(alinhador.tokenAtual(), { instantaneo: true }));
@@ -190,7 +191,7 @@ async function iniciar() {
 
     if (cfg.modo === 'voz') {
       await carregarModelo();
-      await reconhecedor.iniciar(stream, aoOuvir);
+      await reconhecedor.iniciar(stream, aoOuvir, vocabulario(tokens));
       status('🎤 Pode começar a falar');
     } else {
       rolagem.auto = cfg.velocidade;

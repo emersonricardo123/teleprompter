@@ -1,7 +1,7 @@
 // Service Worker: guarda o app e o modelo de voz para funcionar offline.
 // Ao mudar qualquer arquivo do app, aumente VERSAO para os celulares atualizarem.
 
-const VERSAO = 'v1';
+const VERSAO = 'v2';
 const CACHE_APP = 'tp-app-' + VERSAO;
 
 const ARQUIVOS = [

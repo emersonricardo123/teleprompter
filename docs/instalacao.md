@@ -30,8 +30,21 @@ celulares baixarem a versão nova. O app atualiza ao ser aberto duas vezes.
 |---|---|---|
 | `vendor/vosk/vosk.js` | npm `vosk-browser` 0.0.8 | Apache-2.0 |
 | `vendor/mediabunny/mediabunny.min.mjs` | npm `mediabunny` 1.66.8 | MPL-2.0 |
-| `models/pt/model.tar.gz` | `vosk-model-small-pt-0.3.zip` (alphacephei.com), convertido de zip para tar.gz | Apache-2.0 |
+| `models/pt/model-v2.tar.gz` | `vosk-model-small-pt-0.3.zip` (alphacephei.com), reorganizado no formato novo do Vosk (`am/`, `conf/`, `graph/`) com `conf/model.conf` leve | Apache-2.0 |
 
 O vosk-browser guarda o modelo extraído no IndexedDB do celular, com a URL
-como chave. Não mude o caminho `models/pt/model.tar.gz` sem necessidade, ou o
-modelo será baixado de novo.
+como chave. Ao trocar o arquivo do modelo, use um nome novo e acrescente o antigo em
+`MODELOS_ANTIGOS` (`js/recognizer.js`), para apagar a cópia velha do celular.
+
+## Desempenho do reconhecimento
+
+Medido no PC (Chrome, áudio de 18 s), em segundos de processamento por
+segundo de fala (quanto menor, menos atraso; acima de 1,0 o atraso cresce):
+
+| Configuração | Tempo |
+|---|---|
+| Modelo original, vocabulário livre | 0,91 |
+| Modelo v2 (`model.conf` leve), vocabulário livre | 0,64 |
+| Modelo v2 + vocabulário restrito às palavras do roteiro | 0,42 |
+
+O app usa a última. O celular é mais lento que o PC, por isso a folga importa.
