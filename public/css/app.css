@@ -3,7 +3,7 @@
   --fonte: 34px;
   --altura: 50%;
   --margem: 6%;
-  --foco: 30%;
+  --foco: 0%;
   --fundo: rgba(0, 0, 0, .55);
   --destaque: #ffd54f;
   --vermelho: #e53935;
@@ -30,7 +30,8 @@ button, select, input, textarea { font: inherit; color: inherit; }
 #texto .w { transition: color .25s, opacity .25s; border-radius: 4px; }
 #texto .w.lido { opacity: .4; }
 #texto .w.atual { color: var(--destaque); opacity: 1; }
-#guia { position: absolute; left: 0; top: var(--foco); width: 0; height: 0;
+#guia { position: absolute; left: 0; width: 0; height: 0;
+  top: calc(env(safe-area-inset-top) + 10px + var(--foco) + var(--fonte) * .675);
   border-top: 10px solid transparent; border-bottom: 10px solid transparent;
   border-left: 12px solid var(--destaque); transform: translateY(-50%); opacity: .8; pointer-events: none; }
 

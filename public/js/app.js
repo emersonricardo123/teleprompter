@@ -8,10 +8,12 @@ const $ = (id) => document.getElementById(id);
 // ---------- configuração ----------
 const PADRAO = {
   modo: 'voz', velocidade: 50,
-  fonte: 34, altura: 50, margem: 6, foco: 30, opacidade: 55, espelhar: false,
+  fonte: 34, altura: 50, margem: 6, foco: 0, opacidade: 55, espelhar: false,
   camera: true, lado: 'user', resolucao: 1080, bitrate: 12, tratamento: false,
 };
 const cfg = { ...PADRAO, ...lerJSON('tp-config') };
+// v2: a linha de leitura passou a ficar no topo (perto da câmera) por padrão.
+if (!cfg.versao) { if (cfg.foco === 30) cfg.foco = 0; cfg.versao = 2; }
 const salvarCfg = () => localStorage.setItem('tp-config', JSON.stringify(cfg));
 
 const EXEMPLO = `Bem-vindo ao teleprompter por voz.
@@ -345,7 +347,7 @@ const CAMPOS_CAMERA = ['cfgCamera', 'cfgLado', 'cfgResolucao', 'cfgTratamento'];
 const SAIDAS = {
   outVelocidade: () => cfg.velocidade + ' px/s', outFonte: () => cfg.fonte + ' px',
   outAltura: () => cfg.altura + '%', outMargem: () => cfg.margem + '%',
-  outFoco: () => cfg.foco + '% do topo', outOpacidade: () => cfg.opacidade + '%',
+  outFoco: () => (cfg.foco ? cfg.foco + '% abaixo do topo' : 'no topo, perto da câmera'), outOpacidade: () => cfg.opacidade + '%',
 };
 
 function atualizarMenu() {

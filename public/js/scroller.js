@@ -1,5 +1,7 @@
 // Renderiza o roteiro em <span>s, controla a rolagem suave e o destaque.
 
+const MARGEM_TOPO = 10; // px entre o topo da área e a linha de leitura
+
 export class Rolagem {
   constructor(area, texto) {
     this.area = area;       // janela visível (overflow hidden)
@@ -7,7 +9,7 @@ export class Rolagem {
     this.spans = [];
     this.offset = 0;        // deslocamento atual (px)
     this.alvo = 0;          // deslocamento desejado (px)
-    this.foco = 0.3;        // posição da linha de leitura (fração da altura da área)
+    this.foco = 0;          // posição da linha de leitura (fração da altura da área; 0 = no topo)
     this.atual = -1;        // token destacado
     this.auto = 0;          // velocidade da rolagem automática (px/s); 0 = parado
     this.arrastando = false;
@@ -63,16 +65,23 @@ export class Rolagem {
     if (mover) this.centralizar(instantaneo);
   }
 
+  // Distância (px) do topo da área até o topo da linha de leitura.
+  // offsetTop dos spans já inclui o padding-top da área (recorte da câmera).
+  yFoco() {
+    const pad = parseFloat(getComputedStyle(this.area).paddingTop) || 0;
+    return pad + MARGEM_TOPO + this.area.clientHeight * this.foco;
+  }
+
   centralizar(instantaneo = false) {
     const s = this.spans[this.atual];
     if (!s) return;
-    this.alvo = Math.max(0, s.offsetTop + s.offsetHeight / 2 - this.area.clientHeight * this.foco);
+    this.alvo = Math.max(0, s.offsetTop - this.yFoco());
     if (instantaneo) { this.offset = this.alvo; this._aplicar(); }
   }
 
   // Token cujo centro está mais perto da linha de foco (para arrasto manual).
   tokenNoFoco() {
-    const y = this.offset + this.area.clientHeight * this.foco;
+    const y = this.offset + this.yFoco() + (this.spans[0]?.offsetHeight || 0) / 2;
     let melhor = 0, dist = Infinity;
     for (let k = 0; k < this.spans.length; k++) {
       const s = this.spans[k];
@@ -98,7 +107,7 @@ export class Rolagem {
     this._ultimo = t;
     if (!this.arrastando) {
       if (this.auto) {
-        const max = Math.max(0, this.texto.scrollHeight - this.area.clientHeight * this.foco);
+        const max = Math.max(0, this.texto.scrollHeight - this.yFoco());
         this.alvo = Math.min(max, this.alvo + this.auto * dt);
         this.offset = this.alvo;
         this._aplicar();
