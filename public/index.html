@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Teleprompter</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/app.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+
+<main id="palco">
+  <video id="camera" autoplay muted playsinline></video>
+
+  <section id="area" aria-label="Roteiro">
+    <div id="texto"></div>
+    <div id="guia" aria-hidden="true"></div>
+  </section>
+
+  <div id="barra">
+    <button id="btnMenu" class="redondo" aria-label="Abrir menu">☰</button>
+    <div id="status" aria-live="polite"></div>
+    <div id="rec" hidden>● REC <span id="recTempo">00:00</span></div>
+    <button id="btnIniciar" class="redondo principal" aria-label="Iniciar">▶</button>
+  </div>
+</main>
+
+<!-- Menu oculto -->
+<div id="menu" class="folha" hidden>
+  <header>
+    <h2>Configurações</h2>
+    <button id="btnFecharMenu" class="redondo" aria-label="Fechar menu">✕</button>
+  </header>
+
+  <div class="rolavel">
+    <details open>
+      <summary>Roteiro</summary>
+      <textarea id="cfgRoteiro" rows="8" spellcheck="true"
+        placeholder="Cole ou digite o roteiro aqui"></textarea>
+      <div class="linha">
+        <button id="btnInicio">⏮ Voltar ao início</button>
+        <button id="btnLimpar">Limpar texto</button>
+      </div>
+    </details>
+
+    <details open>
+      <summary>Rolagem</summary>
+      <label class="campo">Modo
+        <select id="cfgModo">
+          <option value="voz">Acompanhar a voz</option>
+          <option value="auto">Velocidade fixa</option>
+        </select>
+      </label>
+      <label class="campo" data-modo="auto">Velocidade <output id="outVelocidade"></output>
+        <input id="cfgVelocidade" type="range" min="10" max="200" step="5">
+      </label>
+      <p class="dica">Durante a leitura, toque numa palavra para pular para ela ou arraste o texto.</p>
+    </details>
+
+    <details>
+      <summary>Aparência</summary>
+      <label class="campo">Tamanho da letra <output id="outFonte"></output>
+        <input id="cfgFonte" type="range" min="18" max="80" step="1">
+      </label>
+      <label class="campo">Altura da área do texto <output id="outAltura"></output>
+        <input id="cfgAltura" type="range" min="25" max="100" step="5">
+      </label>
+      <label class="campo">Margens laterais <output id="outMargem"></output>
+        <input id="cfgMargem" type="range" min="0" max="25" step="1">
+      </label>
+      <label class="campo">Linha de leitura <output id="outFoco"></output>
+        <input id="cfgFoco" type="range" min="10" max="60" step="5">
+      </label>
+      <label class="campo">Escurecer fundo do texto <output id="outOpacidade"></output>
+        <input id="cfgOpacidade" type="range" min="0" max="100" step="5">
+      </label>
+      <label class="check"><input id="cfgEspelhar" type="checkbox"> Espelhar texto (vidro/beam splitter)</label>
+    </details>
+
+    <details>
+      <summary>Câmera e gravação</summary>
+      <label class="check"><input id="cfgCamera" type="checkbox"> Gravar vídeo com a câmera</label>
+      <div data-camera>
+        <label class="campo">Câmera
+          <select id="cfgLado">
+            <option value="user">Frontal</option>
+            <option value="environment">Traseira</option>
+          </select>
+        </label>
+        <label class="campo">Resolução
+          <select id="cfgResolucao">
+            <option value="720">720p</option>
+            <option value="1080">1080p</option>
+            <option value="2160">4K (se suportar)</option>
+          </select>
+        </label>
+        <label class="campo">Qualidade (bitrate)
+          <select id="cfgBitrate">
+            <option value="8">8 Mbps</option>
+            <option value="12">12 Mbps</option>
+            <option value="16">16 Mbps</option>
+            <option value="25">25 Mbps</option>
+          </select>
+        </label>
+        <label class="check"><input id="cfgTratamento" type="checkbox"> Tratamento de áudio do navegador
+          (reduz ruído, mas deixa a voz abafada)</label>
+        <p class="dica" id="infoCamera"></p>
+      </div>
+    </details>
+
+    <details>
+      <summary>Reconhecimento de voz</summary>
+      <p id="infoModelo" class="dica"></p>
+      <button id="btnBaixarModelo">Baixar modelo de voz agora</button>
+    </details>
+  </div>
+</div>
+
+<!-- Resultado da gravação -->
+<div id="resultado" class="folha" hidden>
+  <header>
+    <h2>Gravação</h2>
+  </header>
+  <div class="rolavel">
+    <video id="playback" controls playsinline></video>
+    <p id="resumo" class="dica"></p>
+    <div class="linha">
+      <button id="btnCompartilhar" class="destaque">Salvar / Compartilhar</button>
+      <button id="btnBaixar">Baixar</button>
+    </div>
+    <div class="linha">
+      <button id="btnVoltar" class="perigo">Descartar e voltar</button>
+    </div>
+  </div>
+</div>
+
+<div id="aviso" hidden></div>
+
+</body>
+</html>

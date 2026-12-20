@@ -4,21 +4,25 @@ Aplicativo de teleprompter para Android em que o texto **rola acompanhando as pa
 
 ## Status
 
-📄 Fase de planejamento: só documentação por enquanto.
+🚧 Primeira versão funcional publicada em https://emersonricardo123.github.io/teleprompter/ (2026-12-20). Falta testar no Galaxy S23.
 
 ## Resumo da solução
 
 | Camada | Escolha |
 |---|---|
 | App | PWA (HTML + CSS + JavaScript, sem backend) |
-| Offline | Service Worker com cache de todos os arquivos e do modelo de voz |
-| Reconhecimento de voz | [Vosk](https://alphacephei.com/vosk/) via WebAssembly (`vosk-browser`), modelo pequeno pt-BR (~40–50 MB) |
+| Offline | Service Worker com cache do app; o modelo de voz fica no IndexedDB (vosk-browser) |
+| Reconhecimento de voz | [Vosk](https://alphacephei.com/vosk/) via WebAssembly (`vosk-browser`), modelo pequeno pt-BR (~31 MB) |
 | Hospedagem | GitHub Pages (HTTPS gratuito) |
-| Instalação no Android | Opção A: "Instalar app" pelo Chrome (PWA) · Opção B: APK via TWA gerado com Bubblewrap |
+| Instalação no Android | "Instalar app" pelo Chrome (PWA) |
+| Gravação de vídeo | Dentro do próprio app (MediaRecorder), reempacotada em MP4 com [Mediabunny](https://mediabunny.dev/) |
 
-## Funcionalidades planejadas
+## Funcionalidades
 
-- Colar/editar o roteiro e salvá-lo localmente (IndexedDB)
+- Colar/editar o roteiro e salvá-lo localmente (localStorage)
+- Gravar vídeo com a câmera ao fundo e o texto por cima; salvar/compartilhar na Galeria
+- Modo alternativo de rolagem em velocidade fixa
+- Menu oculto (botão ☰) e indicador REC na parte inferior
 - Rolagem guiada pela voz, com destaque da palavra/linha atual
 - Tolerância a erros de reconhecimento, improvisos e trechos pulados
 - Para de rolar quando você para de falar
@@ -30,9 +34,10 @@ Aplicativo de teleprompter para Android em que o texto **rola acompanhando as pa
 ## Documentação
 
 - [docs/arquitetura.md](docs/arquitetura.md): decisões técnicas, algoritmo de acompanhamento e alternativas avaliadas
-- [docs/instalacao.md](docs/instalacao.md): como publicar e instalar no celular (PWA e APK/TWA)
+- [docs/instalacao.md](docs/instalacao.md): como publicar e instalar no celular
 
 ## Pendências / decisões em aberto
 
+- [x] Tela dividida com a câmera da Samsung? → **Não funciona**: o Android só entrega o microfone a um app por vez. A gravação fica dentro do app.
 - [x] Instalar só como PWA ou gerar também o APK (TWA)? → **Só PWA via GitHub Pages** (decidido em 2026-12-20)
 - [ ] Apenas português ou outros idiomas (cada modelo ≈ 50 MB)?
