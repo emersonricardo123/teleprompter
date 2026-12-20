@@ -240,7 +240,29 @@ function pararGravacao() {
   if (gravador && gravador.state !== 'inactive') gravador.stop();
 }
 
-function finalizar() {
+const MEDIABUNNY = 'https://cdn.jsdelivr.net/npm/mediabunny@1.66.8/+esm';
+
+// O MediaRecorder do Chrome grava MP4 "fragmentado" (ou WebM) sem a duração
+// total no cabeçalho; a Galeria lê só o primeiro trecho. Aqui o arquivo é
+// reempacotado em MP4 normal, sem recodificar (rápido e sem perda).
+async function corrigirArquivo(blob, aoProgredir) {
+  const mb = await import(MEDIABUNNY);
+  const input = new mb.Input({ formats: mb.ALL_FORMATS, source: new mb.BlobSource(blob) });
+  const output = new mb.Output({
+    format: new mb.Mp4OutputFormat({ fastStart: 'in-memory' }),
+    target: new mb.BufferTarget(),
+  });
+  const conversao = await mb.Conversion.init({ input, output, copy: { mode: 'forced' } });
+  if (!conversao.isValid || conversao.discardedTracks.length) {
+    const motivos = conversao.discardedTracks.map((d) => d.reason).join(', ');
+    throw new Error('não foi possível reempacotar (' + (motivos || 'inválido') + ')');
+  }
+  conversao.onProgress = aoProgredir;
+  await conversao.execute();
+  return new Blob([output.target.buffer], { type: 'video/mp4' });
+}
+
+async function finalizar() {
   clearInterval(timer);
   rec.hidden = true;
   const duracao = Date.now() - inicio;
@@ -252,9 +274,24 @@ function finalizar() {
   wakeLock = null;
 
   const tipo = gravador.mimeType || pedacos[0]?.type || 'video/webm';
-  const ext = tipo.includes('mp4') ? 'mp4' : 'webm';
-  const blob = new Blob(pedacos, { type: tipo.split(';')[0] });
+  let blob = new Blob(pedacos, { type: tipo.split(';')[0] });
   pedacos = [];
+  let ext = tipo.includes('mp4') ? 'mp4' : 'webm';
+  let obs = 'original';
+
+  btnGravar.disabled = true;
+  btnGravar.textContent = 'Corrigindo duração…';
+  try {
+    blob = await corrigirArquivo(blob, (p) => {
+      btnGravar.textContent = 'Corrigindo duração… ' + Math.round(p * 100) + '%';
+    });
+    ext = 'mp4';
+    obs = 'reempacotado (duração corrigida)';
+  } catch (e) {
+    obs = 'original – correção falhou: ' + e.message;
+  }
+  btnGravar.textContent = 'Gravar';
+  btnGravar.disabled = false;
 
   const v = stream.getVideoTracks()[0]?.getSettings() || {};
   const agora = new Date();
@@ -266,7 +303,7 @@ function finalizar() {
   const mbpsReal = (arquivo.size * 8 / (duracao / 1000) / 1e6).toFixed(1);
   $('playback').src = urlArquivo;
   $('resumo').textContent =
-    `${nome}\nDuração ${formatarTempo(duracao)} · ${formatarTamanho(arquivo.size)} · ~${mbpsReal} Mbps reais · ${tipo}`;
+    `${nome}\nDuração ${formatarTempo(duracao)} · ${formatarTamanho(arquivo.size)} · ~${mbpsReal} Mbps reais · ${tipo}\nArquivo: ${obs}`;
   $('resumo').style.whiteSpace = 'pre-wrap';
   $('btnCompartilhar').disabled = !(navigator.canShare && navigator.canShare({ files: [arquivo] }));
   $('resultado').hidden = false;
