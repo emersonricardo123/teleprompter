@@ -3,28 +3,37 @@
 ## Visão geral
 
 ```
-┌──────────────────────────── PWA (navegador / TWA) ────────────────────────────┐
-│                                                                              │
-│  Microfone ──► AudioWorklet ──► Vosk (WASM, Web Worker) ──► palavras parciais │
-│                                                                    │         │
-│                                                                    ▼         │
-│  Roteiro (IndexedDB) ──► tokenização ──► Alinhador (fuzzy, janela à frente)   │
-│                                                                    │         │
-│                                                                    ▼         │
-│                                   Rolagem suave + destaque da palavra atual   │
-│                                                                              │
-│  Service Worker: cache de HTML/JS/CSS/WASM + modelo de voz ──► offline total  │
-└──────────────────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────── PWA (Chrome Android) ────────────────────────────────┐
+│                                                                                      │
+│  getUserMedia (câmera + microfone)                                                   │
+│     │                                                                                │
+│     ├─► só áudio ─► AudioContext 16 kHz ─► ScriptProcessor ─► Vosk (WASM, Worker)    │
+│     │                                       gramática = palavras do roteiro          │
+│     │                                                          │ parciais/finais     │
+│     │                                                          ▼                     │
+│     │            Roteiro (localStorage) ─► tokens ─► Alinhador (fuzzy, janela)       │
+│     │                                                          │                     │
+│     │                                                          ▼                     │
+│     │                          Rolagem suave + destaque (linha de leitura no topo)   │
+│     │                                                                                │
+│     └─► MediaRecorder (vídeo + áudio) ─► Mediabunny (remux MP4) ─► Compartilhar      │
+│                                                                                      │
+│  Service Worker: cache do app │ IndexedDB "/vosk": modelo de voz extraído           │
+└──────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-## Por que TWA/PWA funciona offline
+## Decisões principais
 
-- TWA = APK que abre a PWA no Chrome em tela cheia. Exige site em HTTPS com
-  verificação de domínio (`/.well-known/assetlinks.json`).
-- O Service Worker guarda todos os recursos em cache. Depois da primeira
-  abertura com internet, o app abre e funciona sem conexão.
-- A instalação fora da loja é feita por sideload do APK (permitir "fontes
-  desconhecidas") ou instalando a PWA direto pelo Chrome.
+| Decisão | Motivo |
+|---|---|
+| PWA no GitHub Pages, sem APK/TWA | HTTPS grátis, sem domínio; instalação pelo Chrome basta |
+| Gravação dentro do app | Tela dividida com a câmera da Samsung não funciona: o Android entrega o microfone a um só app |
+| Vosk WASM (`vosk-browser` 0.0.8) | Único reconhecimento offline, contínuo e rápido o bastante no navegador |
+| Gramática com as palavras do roteiro | Reconhecimento ~2× mais rápido e mais preciso (ver tabela em `instalacao.md`) |
+| Modelo reorganizado no formato v2 | Permite `conf/model.conf` com busca mais leve (`--max-active=3000 --beam=10`) |
+| Remux com Mediabunny | O MediaRecorder grava MP4 fragmentado sem duração; a Galeria mostrava ~3 s |
+| Linha de leitura no topo da área | Os olhos ficam perto da câmera frontal |
+| Menu oculto (☰) e REC na barra inferior | O texto ocupa o topo sem nada por cima |
 
 ## Reconhecimento de voz: alternativas avaliadas
 
@@ -35,73 +44,99 @@
 | Whisper WASM | ✅ | Lento demais para tempo real em celular. ❌ |
 | Nativo/Capacitor + `SpeechRecognizer` (`EXTRA_PREFER_OFFLINE`) | ✅ com pacote pt-BR baixado | Viável, mas herda as pausas/reinícios e exige projeto Android nativo. Plano B. |
 
-### Detalhes do Vosk
+### Detalhes do Vosk (`js/recognizer.js`)
 
-- Modelo: `vosk-model-small-pt-0.3` (~31 MB compactado). Fica em cache no
-  primeiro uso, via Cache Storage.
-- Roda num Web Worker para não travar a interface.
-- Usa os resultados **parciais** (`partialResult`) para baixa latência e o
-  resultado final para confirmar a posição.
-- Opcional: passar uma gramática com o vocabulário do roteiro para aumentar a
-  precisão (o Vosk aceita uma lista de palavras). Avaliar se ajuda ou atrapalha
-  quando há improviso.
+- Modelo `models/pt/model-v2.tar.gz` (`vosk-model-small-pt-0.3` no layout v2,
+  ~31 MB). O vosk-browser extrai e guarda no IndexedDB `/vosk`, com a URL
+  como chave. Modelos listados em `MODELOS_ANTIGOS` são apagados do celular.
+- `KaldiRecognizer(16000, gramática)`, com gramática
+  `["palavra1 palavra2 …", "[unk]"]`, gerada por `vocabulario(tokens)`
+  (palavras do roteiro, partes de palavras com hífen e números por extenso).
+  O `[unk]` é removido dos resultados.
+- Usa os resultados **parciais** para baixa latência e os finais para
+  confirmar a posição.
 
-## Algoritmo de acompanhamento (alinhador)
+## Algoritmo de acompanhamento (`js/aligner.js`)
 
-1. **Normalização** (roteiro e fala): minúsculas, remoção de acentos
-   (`normalize('NFD')`), remoção de pontuação, números por extenso quando
-   possível ("10" ↔ "dez").
-2. **Tokenização do roteiro**: array de palavras com referência ao elemento
-   `<span>` correspondente na tela.
-3. **Janela de busca**: a partir da posição atual `p`, olhar as próximas
-   ~30 palavras (e um pequeno recuo de ~3 para correções).
-4. **Casamento**: pegar as últimas 3–4 palavras reconhecidas e procurar a
-   melhor sequência na janela.
-   - Similaridade por palavra: distância de Levenshtein normalizada
-     (aceita ≥ 0,7)
-   - Pontuação da sequência = soma das similaridades, com penalidade
-     proporcional à distância de `p`, favorecendo avançar pouco
-5. **Avanço**: só mover `p` para frente se a pontuação passar de um limiar.
-   Isso evita saltos por palavras comuns ("de", "que", "o").
-6. **Recuperação**: se nada casar por N segundos de fala, ampliar a janela
-   (ex.: 100 palavras) para recuperar trechos pulados.
-7. **Rolagem**: animar (`requestAnimationFrame`, easing) para manter a linha
-   atual a ~1/3 do topo da tela. Palavras já lidas ficam esmaecidas.
+1. **Normalização** (roteiro e fala): minúsculas, sem acentos e pontuação,
+   números por extenso ("10" ↔ "dez", até 999.999).
+2. **Janela de busca**: de `pos − 4` até `pos + 30`. Se nada casar por mais
+   de 4 s de fala, a janela é ampliada para recuperar trechos pulados.
+3. **Casamento**: as últimas palavras reconhecidas são comparadas com cada
+   posição da janela.
+   - Similaridade por palavra: Levenshtein normalizada (aceita ≥ 0,7;
+     prefixo vale 0,85).
+   - Palavras comuns ("de", "que", "o") pesam menos que palavras de conteúdo.
+   - Penalidade: 0,03 por palavra de distância (0,004 quando perdido) e 0,4
+     para voltar.
+4. **Aceite**: ≥ 2 palavras de conteúdo e pontuação ≥ 1,4; ou 1 palavra de
+   conteúdo (≥ 4 letras) até 3 posições à frente; ou só palavras comuns até
+   1 posição à frente. Improvisos não casam e o texto fica parado.
+
+## Rolagem (`js/scroller.js`)
+
+- O roteiro vira `<p>` com um `<span class="w">` por palavra.
+- A palavra atual fica amarela, as lidas esmaecidas.
+- A linha atual é posicionada na **linha de leitura**: topo da área do texto
+  + 10 px + `foco` × altura da área (padrão 0 = no topo, perto da câmera;
+  ajustável até 60% no menu). A seta `#guia` acompanha essa posição.
+- Animação por `requestAnimationFrame` com aproximação exponencial (`dt × 9`).
+- Modo "velocidade fixa": rola em px/s, sem microfone.
+- Toque numa palavra reposiciona a leitura; arrastar rola o texto.
+
+## Gravação (`js/recorder.js`)
+
+- MediaRecorder com o mesmo stream da câmera e do microfone (prefere MP4
+  H.264/AAC), bitrate configurável (8–25 Mbps), resolução 720p/1080p/4K.
+- Ao parar, o arquivo é reempacotado com Mediabunny (`fastStart`) para a
+  Galeria mostrar a duração correta. Se falhar, mantém o original.
+- Folha de resultado: Salvar/Compartilhar (Web Share com arquivo), Baixar ou
+  Descartar (pede confirmação com um segundo toque).
+- Opção "Tratamento de áudio do navegador" (desligada por padrão: o
+  cancelamento de ruído deixa a voz abafada).
 
 ## Armazenamento
 
-- Roteiros e configurações: IndexedDB (ou `localStorage` para configurações
-  simples).
-- Modelo de voz: Cache Storage (gerenciado pelo Service Worker).
+| O quê | Onde |
+|---|---|
+| Configurações | `localStorage` `tp-config` (com `versao` para migrações) |
+| Roteiro | `localStorage` `tp-roteiro` |
+| Posição de leitura | `localStorage` `tp-pos` |
+| Arquivos do app | Cache Storage `tp-app-<VERSAO>` (service worker) |
+| Modelo de voz | IndexedDB `/vosk` (vosk-browser) |
 
-## Estrutura de pastas prevista
+## Estrutura de pastas
 
 ```
 teleprompter/
 ├── README.md
 ├── docs/
-├── public/
-│   ├── index.html
-│   ├── manifest.webmanifest
-│   ├── sw.js                 # service worker
-│   ├── icons/
-│   ├── css/
-│   ├── js/
-│   │   ├── app.js            # interface e estado
-│   │   ├── recognizer.js     # integração Vosk (worker)
-│   │   ├── aligner.js        # algoritmo de acompanhamento
-│   │   ├── scroller.js       # rolagem e destaque
-│   │   └── storage.js        # IndexedDB
-│   ├── vendor/vosk/          # vosk-browser (WASM)
-│   └── models/pt/            # modelo pt-BR
-│   └── .well-known/assetlinks.json   # só se usar TWA
-└── twa/                      # projeto Bubblewrap (opcional)
+│   ├── arquitetura.md
+│   └── instalacao.md
+├── .github/workflows/pages.yml   # publica public/ no GitHub Pages
+└── public/
+    ├── index.html                # palco, menu ☰ e folha de resultado
+    ├── manifest.webmanifest
+    ├── sw.js                     # service worker (VERSAO)
+    ├── icons/
+    ├── css/app.css
+    ├── js/
+    │   ├── app.js                # interface, estado e fluxo iniciar/parar
+    │   ├── recognizer.js         # Vosk + microfone
+    │   ├── aligner.js            # acompanhamento da fala
+    │   ├── scroller.js           # rolagem e destaque
+    │   └── recorder.js           # gravação + remux MP4
+    ├── vendor/vosk/vosk.js
+    ├── vendor/mediabunny/
+    ├── models/pt/model-v2.tar.gz
+    └── teste-gravacao/           # página isolada de teste de gravação
 ```
 
 ## Riscos conhecidos
 
-- Tamanho do download inicial (~50 MB), só na primeira vez.
+- Download inicial de ~31 MB do modelo, só na primeira vez.
 - Precisão do modelo pequeno em ambientes ruidosos. Mitigação: alinhador
-  tolerante e uso de gramática.
-- Desempenho em celulares muito antigos (WASM + áudio contínuo).
-- O microfone exige HTTPS e permissão do usuário (atendidos pela PWA/TWA).
+  tolerante e gramática restrita ao roteiro.
+- O celular processa mais devagar que o PC. No PC o atraso ficou próximo de
+  zero (0,42 s de processamento por segundo de fala). Falta medir no S23.
+- O microfone e a câmera exigem HTTPS e permissão (atendidos pelo GitHub Pages).

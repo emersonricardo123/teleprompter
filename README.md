@@ -4,7 +4,13 @@ Aplicativo de teleprompter para Android em que o texto **rola acompanhando as pa
 
 ## Status
 
-🚧 Primeira versão funcional publicada em https://emersonricardo123.github.io/teleprompter/ (2026-12-20). Falta testar no Galaxy S23.
+🚧 Primeira versão funcional publicada em https://emersonricardo123.github.io/teleprompter/ (2026-12-20).
+
+Ajustes de 2026-12-21:
+- Menos atraso na rolagem por voz: modelo no formato v2 com busca mais leve e vocabulário restrito ao roteiro (~2× mais rápido)
+- Linha de leitura (palavra atual + seta) no topo da área do texto, perto da câmera
+
+Falta testar no Galaxy S23: microfone real, gravação, instalação e atraso.
 
 ## Resumo da solução
 
@@ -26,7 +32,9 @@ Aplicativo de teleprompter para Android em que o texto **rola acompanhando as pa
 - Rolagem guiada pela voz, com destaque da palavra/linha atual
 - Tolerância a erros de reconhecimento, improvisos e trechos pulados
 - Para de rolar quando você para de falar
-- Tamanho de fonte, margens, velocidade de suavização
+- Tamanho de fonte, altura da área do texto, margens e escurecimento do fundo
+- Linha de leitura ajustável (padrão: no topo, perto da câmera)
+- Câmera frontal/traseira, resolução e bitrate configuráveis
 - Modo espelhado (para uso com vidro/beam splitter)
 - Tela sempre ligada (Wake Lock API)
 - Tocar numa palavra para reposicionar o ponto de leitura
